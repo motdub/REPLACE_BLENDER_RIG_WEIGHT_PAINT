@@ -1,0 +1,45 @@
+===============================================================================
+  3D Rigging & Weight Paint Tool v3.0 — LAUNCH INSTRUCTIONS
+===============================================================================
+
+PREREQUISITES:
+  - Node.js must be installed (v18 or later recommended).
+    Download from: https://nodejs.org
+  - A modern browser (Chrome, Edge, or Firefox).
+
+HOW TO RUN:
+
+  1. Open this folder in VS Code:
+       code "c:\3d-model-creator-RIG-WeightPaint_3.0_in_series"
+
+  2. Open the VS Code terminal:
+       Press Ctrl+`  (backtick)  OR  go to View > Terminal.
+
+  3. In the terminal, copy and paste the following line and press Enter:
+
+       .\launch.bat
+
+  4. Wait a few seconds for Vite to start. You should see:
+       VITE v8.x.x  ready in xxx ms
+       > Local: http://localhost:5173/
+
+  5. Open your browser and go to:
+       http://localhost:5173
+
+  6. To stop the server, press Ctrl+C in the terminal.
+
+QUICK WORKFLOW:
+  1. Click "Import .glb" to load a 3D model.
+  2. Click "Add Bone" to create bones (auto-enters wireframe mode).
+  3. Use the pillbox to switch between Armature Edit and Mesh Edit.
+  4. Click "Weight Paint Mode", then click a bone, then paint on the mesh.
+  5. Click "Link Between Mesh and Bones" to bind the skeleton.
+  6. Click "Yes, Export GLB" in the popup to save the rigged model.
+
+ALTERNATIVE (without launching by file):
+  If .\launch.bat doesn't work, run these two commands manually:
+
+      npm install
+      npx vite
+
+===============================================================================

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D Rigging & Weight Paint Tool v3.0</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <!--
+      ============================================================================
+      3D RIGGING & WEIGHT PAINT TOOL — v3.0
+      ----------------------------------------------------------------------------
+      A full-screen orthographic 3D viewport for:
+        - Importing .glb models with textures
+        - Creating and editing bone armatures (Blender-style)
+        - Weight painting vertex groups on meshes
+        - Linear Blend Skinning (LBS) to bind meshes to bones
+        - Exporting rigged .glb files with skeleton + weights
+
+      Adapted from:
+        - 3d-model-creator (v1) — monolithic mesh editor
+        - 3d-model-creator-UV-image-bake-into-glb_2.1 (v2.1) — modular GLB editor
+
+      Architecture: Modular ES modules under src/ — core, edit, io, ui, armature,
+      weight-paint, skinning. Entry point: src/main.js.
+      ============================================================================
+    -->
+    <div id="app-container">
+      <div id="viewport-pane">
+        <!-- Three.js WebGL canvas is appended here at runtime. -->
+        <div id="canvas-container"></div>
+
+        <!-- Yellow rubber-band overlay drawn during box-select (B key). -->
+        <div id="box-select-overlay"></div>
+
+        <!--
+          ========================================================================
+          HUD — Heads-Up Display (top-left overlay)
+          ========================================================================
+        -->
+        <div id="hud">
+          <!-- Pillbox mode selector: Armature Edit | Mesh Edit -->
+          <div class="hud-row" id="mode-pillbox-row">
+            <span class="hud-label">Mode</span>
+            <div class="pillbox-container">
+              <button id="pill-armature" class="pillbox-btn active"
+                title="Armature Edit Mode: E extrudes bones, G/S/R/Shift+D transform bones">Armature Edit</button>
+              <button id="pill-mesh" class="pillbox-btn"
+                title="Mesh Edit Mode: E extrudes faces, G/S/R transform mesh vertices">Mesh Edit</button>
+            </div>
+          </div>
+
+          <div class="hud-row" id="shift-mode-row">
+            <span class="hud-label">Shift+Click</span>
+            <button id="shift-mode-toggle" class="pillbox-btn"
+              title="Toggle what Shift+Left-Click does: place the 3D cursor, or multi-select bones/vertices">3D Cursor</button>
+          </div>
+
+          <div class="hud-row">
+            <span class="hud-label">Select</span>
+            <span id="hud-mode" class="badge badge-vertex">VERTEX</span>
+          </div>
+
+          <div class="hud-row">
+            <span class="hud-label">Tool</span>
+            <span id="hud-tool" class="badge badge-idle">IDLE</span>
+            <span id="hud-axis" class="badge badge-axis" style="display:none"></span>
+          </div>
+          <div class="hud-row">
+            <span class="hud-label">Selected</span>
+            <span id="hud-selected">None</span>
+          </div>
+          <div class="hud-row">
+            <span class="hud-label">Wireframe</span>
+            <span id="hud-wireframe" class="badge badge-idle">OFF</span>
+          </div>
+          <div class="hud-row" id="hud-weight-paint-row" style="display:none">
+            <span class="hud-label">Weight Paint</span>
+            <span id="hud-weight-paint" class="badge badge-idle">OFF</span>
+          </div>
+          <div class="hud-row" id="hud-active-bone-row" style="display:none">
+            <span class="hud-label">Active Bone</span>
+            <span id="hud-active-bone" style="color:#00cc44">None</span>
+          </div>
+
+          <!-- Keyboard shortcut help. -->
+          <div class="hud-help">
+            <p><b>1/2/3</b> Vertex/Edge/Face mode &nbsp; <b>4</b> Wireframe toggle</p>
+            <p><b>A</b> Select all &nbsp; <b>B</b> Box select &nbsp; <b>Alt+A</b> Deselect</p>
+            <p><b>G</b> Grab &nbsp; <b>R</b> Rotate &nbsp; <b>S</b> Scale</p>
+            <p><b>E</b> Extrude (bone or face, mode-dependent)</p>
+            <p><b>Shift+D</b> Duplicate (bones only)</p>
+            <p><b>X/Y/Z</b> Axis lock (during transform)</p>
+            <p><b>Esc / RClick</b> Cancel &nbsp; <b>LClick</b> Confirm</p>
+            <p><b>Ctrl+Z</b> Undo &nbsp; <b>Ctrl+Shift+Z / Ctrl+Y</b> Redo</p>
+            <p><b>Shift+Mid-drag</b> Pan &nbsp; <b>Scroll</b> Zoom</p>
+          </div>
+        </div>
+
+        <!--
+          ========================================================================
+          TOOLBAR — Action buttons (top area, right-aligned or below HUD)
+          ========================================================================
+        -->
+        <div id="toolbar">
+          <button id="btn-import-glb" title="Import a .glb 3D model with textures">Import .glb</button>
+          <button id="btn-add-bone" title="Add a new bone at the 3D cursor position">Add Bone</button>
+          <button id="btn-weight-paint" title="Toggle Weight Paint Mode on/off">Weight Paint Mode</button>
+          <button id="btn-xray-paint" title="Toggle single-side weight painting. Default: X-ray through mesh (off).">Single Side Weight Paint Mode Disabled</button>
+          <button id="btn-link-bones" title="Bind the mesh to the skeleton using Linear Blend Skinning">Link Between Mesh and Bones</button>
+          <button id="btn-export-glb" title="Export the rigged model as .glb with skeleton and weights">Export .glb</button>
+
+          <!-- Weight paint brush controls (visible only when weight paint mode is active). -->
+          <div id="brush-controls" style="display:none">
+            <div class="brush-control-row">
+              <label class="brush-label">Radius: <span id="brush-radius-val">0.5</span></label>
+              <input type="range" id="brush-radius-slider" min="0.1" max="3.0" step="0.1" value="0.5" />
+            </div>
+            <div class="brush-control-row">
+              <label class="brush-label">Strength: <span id="brush-strength-val">0.5</span></label>
+              <input type="range" id="brush-strength-slider" min="0.05" max="1.0" step="0.05" value="0.5" />
+            </div>
+            <div class="brush-control-row">
+              <label class="brush-label">Weight: <span id="brush-weight-val">1.0</span></label>
+              <input type="range" id="brush-weight-slider" min="0.0" max="1.0" step="0.05" value="1.0" />
+            </div>
+            <div class="brush-control-row">
+              <label class="brush-label">Softness: <span id="brush-softness-val">0.5</span></label>
+              <input type="range" id="brush-softness-slider" min="0.0" max="1.0" step="0.05" value="0.5" />
+            </div>
+            <div class="brush-control-row">
+              <button id="btn-brush-erase" title="Toggle erase mode: subtract weight instead of adding it">Erase: OFF</button>
+            </div>
+            <div class="brush-control-row brush-hint">
+              <span>[ / ] keys resize brush</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!--
+          ========================================================================
+          NAV GIZMO — Dynamic 6-ball orientation widget (bottom-right corner)
+          Balls are created and positioned at runtime by nav-gizmo.js using the
+          camera quaternion. Click a ball to snap to that axis view.
+          The proj-toggle button switches between Perspective and Orthographic.
+          ========================================================================
+        -->
+        <div id="nav-gizmo">
+          <button id="proj-toggle">Ortho</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hidden native file input for .glb import. -->
+    <input type="file" id="glb-file-input" accept=".glb" style="display:none" />
+
+    <!--
+      ========================================================================
+      RIGHT-CLICK CONTEXT MENU — shown when right-clicking a selected bone
+      ========================================================================
+    -->
+    <!-- Items are injected at runtime by src/ui/context-menu.js. -->
+    <div id="bone-context-menu"></div>
+
+
+    <!--
+      ========================================================================
+      CONFIRMATION MODAL — Shown after successful bind (Phase 4)
+      ========================================================================
+    -->
+    <div id="export-modal" class="modal-overlay" style="display:none">
+      <div class="modal-box">
+        <p class="modal-text">Export finished .glb mesh to Blender?</p>
+        <div class="modal-buttons">
+          <button id="modal-yes" class="modal-btn modal-btn-yes">Yes, Export GLB</button>
+          <button id="modal-no" class="modal-btn modal-btn-no">No, Continue Editing</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- App entry point. All other modules are imported from here. -->
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
